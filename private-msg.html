@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Private Message Test</title>
+    <script src="https://cdn.jsdelivr.net/npm/sockjs-client/dist/sockjs.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/stomp.js/2.3.3/stomp.min.js"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            max-width: 600px;
+        }
+        .section {
+            margin-bottom: 20px;
+            padding: 15px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+        }
+        #messages {
+            height: 300px;
+            overflow-y: scroll;
+            border: 1px solid #ccc;
+            padding: 10px;
+            background: #f9f9f9;
+            margin-bottom: 10px;
+        }
+        .message {
+            margin: 5px 0;
+            padding: 8px;
+            border-radius: 5px;
+        }
+        .sent {
+            background: #dcf8c6;
+            text-align: right;
+        }
+        .received {
+            background: #fff;
+            text-align: left;
+        }
+        .system {
+            background: #fff3cd;
+            text-align: center;
+            font-style: italic;
+        }
+        input[type="text"] {
+            width: 200px;
+            padding: 8px;
+            margin: 5px;
+        }
+        button {
+            padding: 8px 15px;
+            margin: 5px;
+        }
+        .status {
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 5px;
+        }
+        .connected {
+            background: #d4edda;
+        }
+        .disconnected {
+            background: #f8d7da;
+        }
+    </style>
+</head>
+<body>
+<h2>Private Message Test</h2>
+
+<!-- Connection Section -->
+<div class="section">
+    <h3>Connection</h3>
+    <input type="text" id="senderName" placeholder="Your name (alice)" value="alice">
+    <button onclick="connect()">Connect</button>
+    <button onclick="disconnect()">Disconnect</button>
+    <div id="status" class="status disconnected">Status: Disconnected</div>
+</div>
+
+<!-- Messages Display -->
+<div class="section">
+    <h3>Messages</h3>
+    <div id="messages"></div>
+</div>
+
+<!-- Send Message -->
+<div class="section">
+    <h3>Send Private Message</h3>
+    <input type="text" id="receiverName" placeholder="Send to (bob)" value="bob">
+    <input type="text" id="messageText" placeholder="Your message..." style="width: 300px;">
+    <button onclick="sendMessage()">Send</button>
+</div>
+
+<script>
+    let stompClient = null;
+    let senderName = null;
+    let connected = false;
+
+    function connect() {
+        senderName = document.getElementById('senderName').value.trim();
+
+        if (!senderName) {
+            alert('Please enter your name');
+            return;
+        }
+
+        const socket = new WebSocket('ws://10.70.33.241:8092/ws');
+        stompClient = Stomp.over(socket);
+
+        stompClient.connect({}, function(frame) {
+            console.log('Connected: ' + frame);
+            connected = true;
+            updateStatus('Connected as ' + senderName);
+            addSystemMessage('✅ Connected to server');
+
+            // Subscribe to private messages for this user
+            stompClient.subscribe(`/user/${senderName}/private`, function(payload) {
+                const message = JSON.parse(payload.body);
+                displayMessage(message.senderName, message.message, 'received');
+            });
+
+            addSystemMessage('📡 Subscribed to /user/' + senderName + '/private');
+
+        }, function(error) {
+            console.error('Connection error:', error);
+            updateStatus('Connection failed: ' + error);
+            addSystemMessage('❌ Connection failed');
+        });
+    }
+
+    function disconnect() {
+        if (stompClient && connected) {
+            stompClient.disconnect();
+            connected = false;
+            updateStatus('Disconnected');
+            addSystemMessage('❌ Disconnected');
+        }
+    }
+
+    function sendMessage() {
+        if (!connected) {
+            alert('Please connect first!');
+            return;
+        }
+
+        const receiverName = document.getElementById('receiverName').value.trim();
+        const messageText = document.getElementById('messageText').value.trim();
+
+        if (!receiverName || !messageText) {
+            alert('Please enter receiver and message!');
+            return;
+        }
+
+        const message = {
+            senderName: senderName,
+            receiverName: receiverName,
+            message: messageText,
+            date: new Date().toISOString()
+        };
+
+        stompClient.send("/app/private-message", {}, JSON.stringify(message));
+
+        // Display sent message
+        displayMessage(senderName, messageText, 'sent');
+        document.getElementById('messageText').value = '';
+    }
+
+    function displayMessage(sender, content, type) {
+        const messagesDiv = document.getElementById('messages');
+        const messageDiv = document.createElement('div');
+        messageDiv.className = 'message ' + type;
+
+        const timestamp = new Date().toLocaleTimeString();
+        messageDiv.innerHTML = `<strong>${sender}</strong> [${timestamp}]<br>${content}`;
+
+        messagesDiv.appendChild(messageDiv);
+        messagesDiv.scrollTop = messagesDiv.scrollHeight;
+    }
+
+    function addSystemMessage(content) {
+        const messagesDiv = document.getElementById('messages');
+        const messageDiv = document.createElement('div');
+        messageDiv.className = 'message system';
+        messageDiv.textContent = content;
+        messagesDiv.appendChild(messageDiv);
+        messagesDiv.scrollTop = messagesDiv.scrollHeight;
+    }
+
+    function updateStatus(status) {
+        const statusDiv = document.getElementById('status');
+        statusDiv.textContent = 'Status: ' + status;
+        statusDiv.className = 'status ' + (connected ? 'connected' : 'disconnected');
+    }
+
+    // Handle Enter key in message input
+    document.getElementById('messageText').addEventListener('keypress', function(e) {
+        if (e.key === 'Enter') {
+            sendMessage();
+        }
+    });
+</script>
+</body>
+</html>

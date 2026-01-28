@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🚕 Driver App - WebSocket Bidding</title>
+    <script src="https://cdn.jsdelivr.net/npm/@stomp/stompjs@7.0.0/bundles/stomp.umd.min.js"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            background: linear-gradient(135deg, #28a745 0%, #20c997 100%);
+            min-height: 100vh;
+        }
+
+        .header {
+            text-align: center;
+            color: white;
+            margin-bottom: 30px;
+        }
+
+        .container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+
+        .panel {
+            background: white;
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        }
+
+        .panel h2 {
+            margin-top: 0;
+            color: #333;
+            border-bottom: 3px solid #28a745;
+            padding-bottom: 10px;
+        }
+
+        .form-group {
+            margin-bottom: 15px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+            color: #555;
+        }
+
+        input, select, button {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #ddd;
+            border-radius: 8px;
+            font-size: 14px;
+            transition: border-color 0.3s;
+        }
+
+        input:focus, select:focus {
+            border-color: #28a745;
+            outline: none;
+        }
+
+        button {
+            background: linear-gradient(135deg, #28a745 0%, #20c997 100%);
+            color: white;
+            border: none;
+            cursor: pointer;
+            font-weight: bold;
+            transition: transform 0.2s;
+        }
+
+        button:hover {
+            transform: translateY(-2px);
+        }
+
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .status {
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            font-weight: bold;
+            text-align: center;
+        }
+
+        .status.connected {
+            background: #d4edda;
+            color: #155724;
+            border: 2px solid #c3e6cb;
+        }
+
+        .status.disconnected {
+            background: #f8d7da;
+            color: #721c24;
+            border: 2px solid #f5c6cb;
+        }
+
+        .messages {
+            background: #f8f9fa;
+            border: 2px solid #dee2e6;
+            border-radius: 8px;
+            padding: 15px;
+            height: 300px;
+            overflow-y: auto;
+            font-family: monospace;
+            font-size: 12px;
+        }
+
+        .message {
+            margin-bottom: 10px;
+            padding: 10px;
+            border-radius: 6px;
+            border-left: 4px solid;
+        }
+
+        .message.trip {
+            background: #e7f3ff;
+            border-left-color: #007bff;
+        }
+
+        .message.bid {
+            background: #f0f8f0;
+            border-left-color: #28a745;
+        }
+
+        .message.update {
+            background: #fff3cd;
+            border-left-color: #ffc107;
+        }
+
+        .message .timestamp {
+            color: #666;
+            font-size: 10px;
+        }
+
+        .full-width {
+            grid-column: 1 / -1;
+        }
+
+        .trip-list {
+            max-height: 250px;
+            overflow-y: auto;
+            border: 2px solid #dee2e6;
+            border-radius: 8px;
+            padding: 10px;
+            background: #f8f9fa;
+        }
+
+        .trip-item {
+            padding: 15px;
+            border: 2px solid #eee;
+            border-radius: 8px;
+            margin-bottom: 10px;
+            background: white;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .trip-item:hover {
+            border-color: #28a745;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+        }
+
+        .trip-item.selected {
+            border-color: #28a745;
+            background: #f0f8f0;
+        }
+
+        .trip-item.has-bid {
+            border-color: #ffc107;
+            background: #fff8e1;
+        }
+
+        .bid-section {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 8px;
+            border: 2px solid #dee2e6;
+        }
+
+        .bid-status {
+            font-weight: bold;
+            margin-bottom: 10px;
+        }
+
+        .bid-status.pending {
+            color: #ffc107;
+        }
+
+        .bid-status.accepted {
+            color: #28a745;
+        }
+
+        .bid-status.rejected {
+            color: #dc3545;
+        }
+
+        .my-bids {
+            max-height: 200px;
+            overflow-y: auto;
+            border: 2px solid #dee2e6;
+            border-radius: 8px;
+            padding: 10px;
+            background: #f8f9fa;
+        }
+
+        .bid-item {
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            margin-bottom: 8px;
+            background: white;
+        }
+
+        .bid-item.pending {
+            border-left: 4px solid #ffc107;
+        }
+
+        .bid-item.accepted {
+            border-left: 4px solid #28a745;
+            background: #f0f8f0;
+        }
+
+        .bid-item.rejected {
+            border-left: 4px solid #dc3545;
+            background: #f8f0f0;
+        }
+    </style>
+</head>
+<body>
+
+<div class="header">
+    <h1>🚕 Driver App</h1>
+    <p>View available trips and place your bids</p>
+</div>
+
+<div id="connectionStatus" class="status disconnected">
+    ❌ Disconnected - Click Connect to start
+</div>
+
+<div class="container">
+    <!-- Connection Panel -->
+    <div class="panel">
+        <h2>🔗 Connection</h2>
+        <div class="form-group">
+            <label>WebSocket URL:</label>
+            <input type="text" id="wsUrl" value="ws://localhost:8080/ws" />
+        </div>
+        <div class="form-group">
+            <label>Driver ID:</label>
+            <input type="text" id="driverId" value="driver-456" />
+        </div>
+        <button id="connectBtn" onclick="connect()">Connect</button>
+        <button id="disconnectBtn" onclick="disconnect()" disabled>Disconnect</button>
+    </div>
+
+    <!-- Bidding Panel -->
+    <div class="panel">
+        <h2>💰 Bid Management</h2>
+        <div class="form-group">
+            <label>Selected Trip:</label>
+            <input type="text" id="selectedTripId" readonly placeholder="Select a trip from below" />
+        </div>
+        <div class="form-group">
+            <label>Your Bid Amount (BDT):</label>
+            <input type="number" id="bidAmount" value="90" step="5" />
+        </div>
+        <div class="bid-section">
+            <div id="bidStatus" class="bid-status">No trip selected</div>
+            <button id="bidBtn" onclick="handleBid()" disabled>Place Bid</button>
+        </div>
+    </div>
+</div>
+
+<!-- Available Trips -->
+<div class="panel full-width">
+    <h2>🚗 Available Trips</h2>
+    <div id="availableTrips" class="trip-list">
+        <p>Connect to WebSocket to see available trips...</p>
+    </div>
+</div>
+
+<!-- My Bids -->
+<div class="panel full-width">
+    <h2>📊 My Bids</h2>
+    <div id="myBids" class="my-bids">
+        <p>No bids placed yet. Select a trip and place your first bid.</p>
+    </div>
+</div>
+
+<!-- Messages Panel -->
+<div class="panel full-width">
+    <h2>📨 Real-time Messages</h2>
+    <button onclick="clearMessages()" style="width: auto; margin-bottom: 10px;">Clear Messages</button>
+    <div id="messages" class="messages">
+        <p>Connect to WebSocket to see real-time messages...</p>
+    </div>
+</div>
+
+<script>
+    let stompClient = null;
+    let driverId = '';
+    let availableTrips = [];
+    let myBids = {}; // Object to track bidId by tripId
+    let selectedTripId = null;
+
+    function addMessage(content, type = 'update') {
+        const messages = document.getElementById('messages');
+        const messageDiv = document.createElement('div');
+        messageDiv.className = `message ${type}`;
+
+        const timestamp = new Date().toLocaleTimeString();
+        messageDiv.innerHTML = `
+            <div class="timestamp">[${timestamp}]</div>
+            <div>${content}</div>
+        `;
+
+        messages.appendChild(messageDiv);
+        messages.scrollTop = messages.scrollHeight;
+    }
+
+    function updateConnectionStatus(connected) {
+        const status = document.getElementById('connectionStatus');
+        const connectBtn = document.getElementById('connectBtn');
+        const disconnectBtn = document.getElementById('disconnectBtn');
+
+        if (connected) {
+            status.className = 'status connected';
+            status.innerHTML = `✅ Connected as ${driverId}`;
+            connectBtn.disabled = true;
+            disconnectBtn.disabled = false;
+        } else {
+            status.className = 'status disconnected';
+            status.innerHTML = '❌ Disconnected';
+            connectBtn.disabled = false;
+            disconnectBtn.disabled = true;
+        }
+    }
+
+    function connect() {
+        const wsUrl = document.getElementById('wsUrl').value;
+        driverId = document.getElementById('driverId').value;
+
+        stompClient = new StompJs.Client({
+            brokerURL: wsUrl,
+            connectHeaders: {
+                login: driverId,
+                passcode: ''
+            },
+            debug: function (str) {
+                console.log('STOMP Debug:', str);
+            },
+            reconnectDelay: 5000,
+            heartbeatIncoming: 4000,
+            heartbeatOutgoing: 4000,
+        });
+
+        stompClient.onConnect = function (frame) {
+            updateConnectionStatus(true);
+            addMessage(`Connected as driver: ${driverId}`, 'update');
+
+            // Subscribe to new trips (broadcast)
+            stompClient.subscribe('/topic/trips/new', function (message) {
+                const trip = JSON.parse(message.body);
+                addMessage(`🆕 New Trip Available: ${trip.pickup} → ${trip.destination} (${trip.initialAmount} BDT)`, 'trip');
+                addAvailableTrip(trip);
+            });
+
+            // Subscribe to personal bid responses
+            stompClient.subscribe(`/user/${driverId}/queue/bids`, function (message) {
+                const bidResponse = JSON.parse(message.body);
+                addMessage(`💰 Bid Response: ${JSON.stringify(bidResponse)}`, 'bid');
+                handleBidResponse(bidResponse);
+            });
+
+            // Subscribe to bid status updates
+            stompClient.subscribe(`/user/${driverId}/queue/bid-status`, function (message) {
+                const update = JSON.parse(message.body);
+                addMessage(`🔔 Bid ${update.status}: Trip ${update.tripId} - ${update.amount} BDT`, 'update');
+                updateMyBidStatus(update);
+            });
+        };
+
+        stompClient.onStompError = function (frame) {
+            updateConnectionStatus(false);
+            addMessage(`❌ STOMP Error: ${frame.headers['message']}`, 'update');
+        };
+
+        stompClient.onWebSocketError = function (event) {
+            updateConnectionStatus(false);
+            addMessage(`❌ WebSocket Error: ${event}`, 'update');
+        };
+
+        stompClient.onDisconnect = function () {
+            updateConnectionStatus(false);
+            addMessage('Disconnected from WebSocket', 'update');
+        };
+
+        stompClient.activate();
+    }
+
+    function disconnect() {
+        if (stompClient !== null) {
+            stompClient.deactivate();
+        }
+        updateConnectionStatus(false);
+    }
+
+    function addAvailableTrip(trip) {
+        const existingIndex = availableTrips.findIndex(t => t.tripId === trip.tripId);
+        if (existingIndex >= 0) {
+            availableTrips[existingIndex] = trip; // Update existing
+        } else {
+            availableTrips.push(trip); // Add new
+        }
+        updateAvailableTripsList();
+    }
+
+    function updateAvailableTripsList() {
+        const tripsList = document.getElementById('availableTrips');
+
+        if (availableTrips.length === 0) {
+            tripsList.innerHTML = '<p>No trips available. Waiting for passengers to create trips...</p>';
+            return;
+        }
+
+        tripsList.innerHTML = availableTrips.map(trip => {
+            const hasBid = myBids[trip.tripId];
+            const bidStatus = hasBid ? hasBid.status : null;
+            const bidClass = hasBid ? 'has-bid' : '';
+            const selectedClass = selectedTripId === trip.tripId ? 'selected' : '';
+
+            return `
+                <div class="trip-item ${bidClass} ${selectedClass}" onclick="selectTrip('${trip.tripId}')">
+                    <strong>Trip ID:</strong> ${trip.tripId}<br>
+                    <strong>Route:</strong> ${trip.pickup} → ${trip.destination}<br>
+                    <strong>Expected Amount:</strong> ${trip.initialAmount} BDT<br>
+                    <strong>Passenger:</strong> ${trip.passengerId}<br>
+                    ${hasBid ? `<strong>My Bid:</strong> ${hasBid.amount} BDT (${hasBid.status})` : ''}
+                </div>
+            `;
+        }).join('');
+    }
+
+    function selectTrip(tripId) {
+        selectedTripId = tripId;
+        document.getElementById('selectedTripId').value = tripId;
+
+        updateBidButton();
+        updateAvailableTripsList(); // Refresh to show selection
+
+        const trip = availableTrips.find(t => t.tripId === tripId);
+        if (trip) {
+            // Set bid amount to slightly less than expected amount
+            const suggestedBid = Math.max(trip.initialAmount - 10, trip.initialAmount * 0.9);
+            document.getElementById('bidAmount').value = suggestedBid;
+            addMessage(`Selected trip: ${tripId} (${trip.pickup} → ${trip.destination})`, 'update');
+        }
+    }
+
+    function updateBidButton() {
+        const bidBtn = document.getElementById('bidBtn');
+        const bidStatus = document.getElementById('bidStatus');
+
+        if (!selectedTripId) {
+            bidBtn.disabled = true;
+            bidBtn.textContent = 'Place Bid';
+            bidStatus.textContent = 'No trip selected';
+            bidStatus.className = 'bid-status';
+            return;
+        }
+
+        const existingBid = myBids[selectedTripId];
+
+        if (existingBid) {
+            // Has existing bid
+            if (existingBid.status === 'PENDING') {
+                bidBtn.disabled = false;
+                bidBtn.textContent = 'Update Bid';
+                bidStatus.textContent = `Current bid: ${existingBid.amount} BDT (${existingBid.status})`;
+                bidStatus.className = 'bid-status pending';
+            } else {
+                bidBtn.disabled = true;
+                bidBtn.textContent = `Bid ${existingBid.status}`;
+                bidStatus.textContent = `Bid ${existingBid.status}: ${existingBid.amount} BDT`;
+                bidStatus.className = `bid-status ${existingBid.status.toLowerCase()}`;
+            }
+        } else {
+            // No existing bid
+            bidBtn.disabled = false;
+            bidBtn.textContent = 'Place Bid';
+            bidStatus.textContent = 'Ready to place new bid';
+            bidStatus.className = 'bid-status';
+        }
+    }
+
+    function handleBid() {
+        if (!stompClient || !stompClient.connected) {
+            addMessage('❌ Not connected to WebSocket', 'update');
+            return;
+        }
+
+        if (!selectedTripId) {
+            addMessage('❌ Please select a trip first', 'update');
+            return;
+        }
+
+        const amount = parseFloat(document.getElementById('bidAmount').value);
+        const trip = availableTrips.find(t => t.tripId === selectedTripId);
+
+        if (!trip) {
+            addMessage('❌ Selected trip not found', 'update');
+            return;
+        }
+
+        const existingBid = myBids[selectedTripId];
+        const bidRequest = {
+            tripId: selectedTripId,
+            bidId: existingBid ? existingBid.bidId : null, // null for new bid, bidId for update
+            fromUserId: driverId,
+            toUserId: trip.passengerId,
+            amount: amount,
+            status: 'PENDING'
+        };
+
+        stompClient.publish({
+            destination: '/app/bid',
+            body: JSON.stringify(bidRequest)
+        });
+
+        const action = existingBid ? 'Updated' : 'Placed';
+        addMessage(`📤 ${action} bid: ${amount} BDT for trip ${selectedTripId}`, 'bid');
+
+        // Optimistically update local state
+        if (!existingBid) {
+            // Create temporary bid entry for new bids
+            myBids[selectedTripId] = {
+                tripId: selectedTripId,
+                bidId: null, // Will be updated when response comes
+                amount: amount,
+                status: 'PENDING',
+                fromUserId: driverId,
+                toUserId: trip.passengerId
+            };
+        } else {
+            // Update existing bid
+            myBids[selectedTripId].amount = amount;
+        }
+
+        updateBidButton();
+        updateMyBidsList();
+        updateAvailableTripsList();
+    }
+
+    function handleBidResponse(response) {
+        // This handles the response from placing/updating a bid
+        if (response.bidId && response.tripId) {
+            if (myBids[response.tripId]) {
+                myBids[response.tripId].bidId = response.bidId; // Store the actual bidId
+                myBids[response.tripId] = { ...myBids[response.tripId], ...response };
+            } else {
+                myBids[response.tripId] = response;
+            }
+            updateMyBidsList();
+            updateBidButton();
+            updateAvailableTripsList();
+        }
+    }
+
+    function updateMyBidStatus(update) {
+        if (myBids[update.tripId]) {
+            myBids[update.tripId] = { ...myBids[update.tripId], ...update };
+            updateMyBidsList();
+            updateBidButton();
+            updateAvailableTripsList();
+        }
+    }
+
+    function updateMyBidsList() {
+        const bidsList = document.getElementById('myBids');
+        const bidsArray = Object.values(myBids);
+
+        if (bidsArray.length === 0) {
+            bidsList.innerHTML = '<p>No bids placed yet. Select a trip and place your first bid.</p>';
+            return;
+        }
+
+        bidsList.innerHTML = bidsArray.map(bid => {
+            const trip = availableTrips.find(t => t.tripId === bid.tripId);
+            const route = trip ? `${trip.pickup} → ${trip.destination}` : 'Unknown route';
+
+            return `
+                <div class="bid-item ${bid.status ? bid.status.toLowerCase() : 'pending'}">
+                    <strong>Trip:</strong> ${bid.tripId}<br>
+                    <strong>Route:</strong> ${route}<br>
+                    <strong>Amount:</strong> ${bid.amount} BDT<br>
+                    <strong>Status:</strong> ${bid.status || 'PENDING'}<br>
+                    <strong>Passenger:</strong> ${bid.toUserId}<br>
+                    ${bid.bidId ? `<strong>Bid ID:</strong> ${bid.bidId}` : '<em>Bid ID pending...</em>'}
+                </div>
+            `;
+        }).join('');
+    }
+
+    function clearMessages() {
+        document.getElementById('messages').innerHTML = '';
+    }
+
+    // Initialize
+    updateConnectionStatus(false);
+</script>
+</body>
+</html>

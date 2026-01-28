@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WebSocket Gateway Test Client</title>
+    <script src="https://cdn.jsdelivr.net/npm/sockjs-client/dist/sockjs.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/stomp.js/2.3.3/stomp.min.js"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+        }
+
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+        }
+
+        .section {
+            margin-bottom: 30px;
+            padding: 15px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+        }
+
+        #messages {
+            height: 300px;
+            overflow-y: scroll;
+            border: 1px solid #ccc;
+            padding: 10px;
+            background-color: #f9f9f9;
+            margin-bottom: 10px;
+        }
+
+        .message {
+            margin-bottom: 5px;
+            padding: 5px;
+        }
+
+        .received {
+            background-color: #e7f3ff;
+        }
+
+        .sent {
+            background-color: #f0fff0;
+        }
+
+        .status {
+            background-color: #fff3cd;
+        }
+
+        input[type="text"] {
+            width: 300px;
+            padding: 8px;
+            margin-right: 10px;
+        }
+
+        button {
+            padding: 8px 15px;
+            margin: 5px;
+            cursor: pointer;
+        }
+
+        .connected {
+            background-color: #d4edda;
+        }
+
+        .disconnected {
+            background-color: #f8d7da;
+        }
+
+        .subscription-section {
+            background-color: #f8f9fa;
+            padding: 10px;
+            margin-bottom: 10px;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <h1>🚗 WebSocket Test Client</h1>
+
+        <!-- Connection Status -->
+        <div class="section">
+            <h3>Connection Status</h3>
+            <div id="status" class="disconnected">❌ Disconnected</div>
+            <button onclick="connect()" id="connectBtn">Connect to WebSocket</button>
+            <button onclick="disconnect()" id="disconnectBtn" disabled>Disconnect</button>
+        </div>
+
+        <!-- Subscriptions -->
+        <div class="section">
+            <h3>📡 Subscriptions</h3>
+            <div class="subscription-section">
+                <input type="text" id="topicInput" placeholder="/topic/messages" value="/topic/messages" />
+                <button onclick="subscribeToTopic()">Subscribe to Topic</button>
+            </div>
+            <div class="subscription-section">
+                <input type="text" id="userIdInput" placeholder="your-user-id" />
+                <button onclick="subscribeToUserQueue()">Subscribe to User Queue</button>
+            </div>
+            <div id="subscriptions"></div>
+        </div>
+
+        <!-- Messages Display -->
+        <div class="section">
+            <h3>📨 Received Messages</h3>
+            <div id="messages"></div>
+            <button onclick="clearMessages()">Clear Messages</button>
+        </div>
+
+        <!-- Send Messages -->
+        <div class="section">
+            <h3>📤 Send Message to Backend</h3>
+            <input type="text" id="destinationInput" placeholder="/app/send" value="/app/send" />
+            <input type="text" id="messageInput" placeholder="Type your message here..." />
+            <button onclick="sendMessage()">Send Message</button>
+            <p><small>Current flow: Client → /app/send → Kafka → /topic/messages</small></p>
+        </div>
+
+        <!-- Test Buttons -->
+        <div class="section">
+            <h3>🧪 Quick Tests</h3>
+            <button onclick="testGatewayMessage()">Test Gateway Message</button>
+            <button onclick="testKafkaFlow()">Test Full Kafka Flow</button>
+        </div>
+
+    </div>
+
+    <script>
+        let stompClient = null;
+        let connected = false;
+        let subscriptions = [];
+
+        function connect() {
+            if (connected) return;
+
+            // Direct WebSocket connection (no SockJS)
+            const socket = new WebSocket('ws://10.70.33.241:8092/ws');
+            stompClient = Stomp.over(socket);
+
+            stompClient.connect({}, function (frame) {
+                console.log('Connected: ' + frame);
+                connected = true;
+                updateConnectionStatus(true);
+                showMessage('✅ Connected to WebSocket Server', 'status');
+
+                // Auto-subscribe to the topic your listener broadcasts to
+                subscribeToTopic('/topic/messages');
+
+            }, function (error) {
+                console.error('Connection error:', error);
+                connected = false;
+                updateConnectionStatus(false);
+                showMessage('❌ Connection failed: ' + error, 'status');
+            });
+        }
+
+        function disconnect() {
+            if (stompClient !== null && connected) {
+                // Unsubscribe from all
+                subscriptions.forEach(sub => sub.unsubscribe());
+                subscriptions = [];
+                
+                stompClient.disconnect();
+                connected = false;
+                updateConnectionStatus(false);
+                updateSubscriptionsList();
+                showMessage('❌ Disconnected from WebSocket Server', 'status');
+            }
+        }
+
+        function subscribeToTopic() {
+            const topic = document.getElementById('topicInput').value.trim();
+            if (!topic || !connected) {
+                alert('Please connect first and enter a topic!');
+                return;
+            }
+
+            const subscription = stompClient.subscribe(topic, function (message) {
+                showMessage(`📨 [${topic}]: ${message.body}`, 'received');
+            });
+
+            subscriptions.push({name: topic, sub: subscription});
+            updateSubscriptionsList();
+            showMessage(`✅ Subscribed to: ${topic}`, 'status');
+        }
+
+        function subscribeToUserQueue() {
+            const userId = document.getElementById('userIdInput').value.trim();
+            if (!userId || !connected) {
+                alert('Please connect first and enter a user ID!');
+                return;
+            }
+
+            const queuePath = `/user/${userId}/queue/private`;
+            const subscription = stompClient.subscribe(queuePath, function (message) {
+                showMessage(`📨 [PRIVATE]: ${message.body}`, 'received');
+            });
+
+            subscriptions.push({name: queuePath, sub: subscription});
+            updateSubscriptionsList();
+            showMessage(`✅ Subscribed to user queue: ${queuePath}`, 'status');
+        }
+
+        function updateSubscriptionsList() {
+            const subscriptionsDiv = document.getElementById('subscriptions');
+            subscriptionsDiv.innerHTML = subscriptions.length > 0 
+                ? `<strong>Active subscriptions:</strong> ${subscriptions.map(s => s.name).join(', ')}`
+                : '<em>No active subscriptions</em>';
+        }
+
+        function sendMessage() {
+            const destination = document.getElementById('destinationInput').value.trim();
+            const messageContent = document.getElementById('messageInput').value.trim();
+
+            if (!connected) {
+                alert('Please connect first!');
+                return;
+            }
+
+            if (!destination || !messageContent) {
+                alert('Please enter both destination and message!');
+                return;
+            }
+
+            try {
+                // Create GatewayMessage object to match your backend
+                const gatewayMessage = {
+                    destination: "client-messages",
+                    payload: messageContent
+                };
+
+                // Send as JSON to match your @Payload GatewayMessage
+                stompClient.send(destination, {}, JSON.stringify(gatewayMessage));
+                showMessage(`📤 TO [${destination}]: ${messageContent}`, 'sent');
+                document.getElementById('messageInput').value = '';
+            } catch (error) {
+                console.error('Send error:', error);
+                showMessage('❌ Failed to send message: ' + error, 'status');
+            }
+        }
+
+        // Quick test functions
+        function testGatewayMessage() {
+            if (!connected) {
+                alert('Please connect first!');
+                return;
+            }
+            
+            const testMessage = `Gateway test: ${new Date().toLocaleTimeString()}`;
+            const gatewayMessage = {
+                destination: "client-messages",
+                payload: testMessage
+            };
+            stompClient.send('/app/send', {}, JSON.stringify(gatewayMessage));
+            showMessage(`📤 [GATEWAY TEST]: ${testMessage}`, 'sent');
+        }
+
+        function testKafkaFlow() {
+            if (!connected) {
+                alert('Please connect first!');
+                return;
+            }
+            
+            const flowTest = {
+                message: "Full Kafka flow test",
+                timestamp: new Date().toISOString(),
+                sender: "web-client"
+            };
+            const gatewayMessage = {
+                destination: "client-messages",
+                payload: JSON.stringify(flowTest)
+            };
+            stompClient.send('/app/send', {}, JSON.stringify(gatewayMessage));
+            showMessage(`📤 [KAFKA FLOW TEST]: Message sent - should come back via Kafka`, 'sent');
+        }
+
+        function showMessage(message, type = 'received') {
+            const messagesDiv = document.getElementById('messages');
+            const messageDiv = document.createElement('div');
+            messageDiv.className = 'message ' + type;
+            messageDiv.innerHTML = '<strong>' + new Date().toLocaleTimeString() + '</strong>: ' + message;
+            messagesDiv.appendChild(messageDiv);
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+        }
+
+        function clearMessages() {
+            document.getElementById('messages').innerHTML = '';
+        }
+
+        function updateConnectionStatus(isConnected) {
+            const statusDiv = document.getElementById('status');
+            const connectBtn = document.getElementById('connectBtn');
+            const disconnectBtn = document.getElementById('disconnectBtn');
+
+            if (isConnected) {
+                statusDiv.innerHTML = '✅ Connected';
+                statusDiv.className = 'connected';
+                connectBtn.disabled = true;
+                disconnectBtn.disabled = false;
+            } else {
+                statusDiv.innerHTML = '❌ Disconnected';
+                statusDiv.className = 'disconnected';
+                connectBtn.disabled = false;
+                disconnectBtn.disabled = true;
+            }
+        }
+
+        // Handle Enter key in message input
+        document.getElementById('messageInput').addEventListener('keypress', function (e) {
+            if (e.key === 'Enter') {
+                sendMessage();
+            }
+        });
+
+        document.getElementById('topicInput').addEventListener('keypress', function (e) {
+            if (e.key === 'Enter') {
+                subscribeToTopic();
+            }
+        });
+    </script>
+</body>
+
+</html>

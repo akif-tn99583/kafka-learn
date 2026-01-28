@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WebSocket Gateway Architecture</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.1);
+            overflow: hidden;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #2c3e50 0%, #34495e 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+
+        .header h1 {
+            margin: 0;
+            font-size: 2.5em;
+            font-weight: 300;
+        }
+
+        .diagram-section {
+            padding: 40px;
+            border-bottom: 2px solid #ecf0f1;
+        }
+
+        .diagram-section:last-child {
+            border-bottom: none;
+        }
+
+        .section-title {
+            font-size: 1.8em;
+            color: #2c3e50;
+            margin-bottom: 20px;
+            font-weight: 600;
+        }
+
+        .architecture-diagram {
+            display: flex;
+            flex-direction: column;
+            gap: 30px;
+            margin: 30px 0;
+        }
+
+        .layer {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 20px;
+            flex-wrap: wrap;
+        }
+
+        .component {
+            background: white;
+            border: 2px solid #3498db;
+            border-radius: 12px;
+            padding: 15px 20px;
+            min-width: 120px;
+            text-align: center;
+            box-shadow: 0 4px 12px rgba(52, 152, 219, 0.2);
+            transition: all 0.3s ease;
+            font-weight: 600;
+        }
+
+        .component:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(52, 152, 219, 0.3);
+        }
+
+        .mobile { border-color: #e74c3c; background: #fdf2f2; }
+        .gateway { border-color: #f39c12; background: #fef9e7; }
+        .kafka { border-color: #9b59b6; background: #f8f4fd; }
+        .backend { border-color: #27ae60; background: #f1f8e9; }
+        .database { border-color: #34495e; background: #f8f9fa; }
+
+        .arrow {
+            font-size: 2em;
+            color: #3498db;
+            font-weight: bold;
+        }
+
+        .horizontal-arrow {
+            transform: rotate(90deg);
+        }
+
+        .issues-section {
+            background: #fff5f5;
+            border-left: 4px solid #e74c3c;
+            padding: 20px;
+            margin: 20px 0;
+            border-radius: 8px;
+        }
+
+        .issues-title {
+            color: #e74c3c;
+            font-weight: bold;
+            margin-bottom: 15px;
+            font-size: 1.2em;
+        }
+
+        .issue-list {
+            list-style: none;
+            padding: 0;
+        }
+
+        .issue-list li {
+            margin: 10px 0;
+            padding: 8px 12px;
+            background: white;
+            border-radius: 6px;
+            border-left: 3px solid #e74c3c;
+        }
+
+        .production-features {
+            background: #f0fff4;
+            border-left: 4px solid #27ae60;
+            padding: 20px;
+            margin: 20px 0;
+            border-radius: 8px;
+        }
+
+        .features-title {
+            color: #27ae60;
+            font-weight: bold;
+            margin-bottom: 15px;
+            font-size: 1.2em;
+        }
+
+        .feature-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 15px;
+            margin-top: 15px;
+        }
+
+        .feature-item {
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            border: 1px solid #27ae60;
+        }
+
+        .flow-description {
+            margin-top: 30px;
+            padding: 20px;
+            background: #f8f9fa;
+            border-radius: 10px;
+            border: 1px solid #dee2e6;
+        }
+
+        .flow-steps {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .flow-step {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            padding: 15px;
+            background: white;
+            border-radius: 8px;
+            border-left: 4px solid #3498db;
+        }
+
+        .step-number {
+            background: #3498db;
+            color: white;
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            flex-shrink: 0;
+        }
+
+        .step-text {
+            font-size: 1.1em;
+            color: #2c3e50;
+        }
+
+        .feature-category {
+            font-weight: bold;
+            color: #27ae60;
+            margin-bottom: 8px;
+        }
+
+        .tabs {
+            display: flex;
+            background: #f8f9fa;
+            border-radius: 10px 10px 0 0;
+            overflow: hidden;
+        }
+
+        .tab {
+            flex: 1;
+            padding: 15px;
+            background: #ecf0f1;
+            border: none;
+            cursor: pointer;
+            font-weight: 600;
+            transition: background 0.3s ease;
+        }
+
+        .tab.active {
+            background: white;
+            color: #2c3e50;
+        }
+
+        .tab-content {
+            display: none;
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="header">
+        <h1>WebSocket Gateway Architecture</h1>
+        <p>Evolution from Current to Production-Ready</p>
+    </div>
+
+    <div class="tabs">
+        <button class="tab active" onclick="switchTab('current')">Current Architecture</button>
+        <button class="tab" onclick="switchTab('production')">Production Architecture</button>
+    </div>
+
+    <div id="current" class="tab-content active">
+        <div class="diagram-section">
+            <h2 class="section-title">Current Implementation</h2>
+
+            <div class="architecture-diagram">
+                <div class="layer">
+                    <div class="component mobile">Android/iOS Clients</div>
+                </div>
+
+                <div class="layer">
+                    <div class="arrow">↓</div>
+                </div>
+
+                <div class="layer">
+                    <div class="component gateway">WebSocket Gateway<br/><small>(Spring Boot + STOMP)</small></div>
+                </div>
+
+                <div class="layer">
+                    <div class="arrow">↓</div>
+                </div>
+
+                <div class="layer">
+                    <div class="component kafka">Kafka<br/><small>(Basic Setup)</small></div>
+                </div>
+
+                <div class="layer">
+                    <div class="arrow">↓</div>
+                </div>
+
+                <div class="layer">
+                    <div class="component backend">Dummy Backend Service</div>
+                </div>
+            </div>
+
+            <div class="issues-section">
+                <div class="issues-title">⚠️ Critical Issues in Current Setup</div>
+                <ul class="issue-list">
+                    <li><strong>No Connection Management:</strong> Lost connections won't reconnect gracefully</li>
+                    <li><strong>No Message Persistence:</strong> Messages lost if gateway/client goes down</li>
+                    <li><strong>No Authentication:</strong> Anyone can connect to your WebSocket</li>
+                    <li><strong>No Session Management:</strong> Can't track user sessions across connections</li>
+                    <li><strong>No Error Handling:</strong> Failed messages disappear without retry</li>
+                    <li><strong>Single Point of Failure:</strong> Gateway down = all clients disconnected</li>
+                    <li><strong>No Message Ordering:</strong> No guarantee of message sequence</li>
+                    <li><strong>No Backpressure Handling:</strong> Can overwhelm Kafka or clients</li>
+                    <li><strong>No Monitoring:</strong> Can't see connection health, message throughput</li>
+                    <li><strong>No Message Routing Logic:</strong> How do you route messages to specific users?</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <div id="production" class="tab-content">
+        <div class="diagram-section">
+            <h2 class="section-title">Production-Ready Architecture</h2>
+
+            <div class="architecture-diagram">
+                <!-- Client Layer -->
+                <div class="layer">
+                    <div class="component mobile">📱 Android Clients<br/><small>WebSocket connections via STOMP</small></div>
+                    <div class="component mobile">📱 iOS Clients<br/><small>WebSocket connections via STOMP</small></div>
+                </div>
+
+                <div class="layer">
+                    <div class="arrow">↓ WebSocket Connections</div>
+                </div>
+
+                <!-- Load Balancer Layer -->
+                <div class="layer">
+                    <div class="component gateway">🌐 Load Balancer (Nginx/HAProxy)<br/><small>Distributes connections across gateways</small></div>
+                </div>
+
+                <div class="layer">
+                    <div class="arrow">↓ Routes to Available Gateway</div>
+                </div>
+
+                <!-- Gateway Layer -->
+                <div class="layer">
+                    <div class="component gateway">🚪 Gateway Instance 1<br/><small>Handles WebSocket + STOMP<br/>Publishes to Kafka</small></div>
+                    <div class="component gateway">🚪 Gateway Instance 2<br/><small>Handles WebSocket + STOMP<br/>Publishes to Kafka</small></div>
+                    <div class="component gateway">🚪 Gateway Instance N<br/><small>Handles WebSocket + STOMP<br/>Publishes to Kafka</small></div>
+                </div>
+
+                <div class="layer">
+                    <div class="arrow">↓ Reads/Writes Session Data</div>
+                </div>
+
+                <!-- Storage & Message Layer -->
+                <div class="layer">
+                    <div class="component database">📦 Redis Cluster<br/><small>User sessions, connection registry<br/>Online user tracking</small></div>
+                    <div class="component kafka">📨 Kafka Cluster<br/><small>Message broker between<br/>Gateway ↔ Backend Services</small></div>
+                    <div class="component database">🗄️ PostgreSQL<br/><small>Message persistence<br/>Offline message queue</small></div>
+                </div>
+
+                <div class="layer">
+                    <div class="arrow">↓ Consumes Messages from Kafka</div>
+                </div>
+
+                <!-- Backend Services Layer -->
+                <div class="layer">
+                    <div class="component backend">👤 User Service<br/><small>Authentication, user management</small></div>
+                    <div class="component backend">🔔 Notification Service<br/><small>Push notifications, alerts</small></div>
+                    <div class="component backend">💬 Chat Service<br/><small>Real-time messaging</small></div>
+                    <div class="component backend">⚙️ Other Services<br/><small>Business logic services</small></div>
+                </div>
+            </div>
+
+            <!-- Message Flow Description -->
+            <div class="flow-description">
+                <h3 style="color: #2c3e50; margin-bottom: 20px;">📊 Message Flow</h3>
+                <div class="flow-steps">
+                    <div class="flow-step">
+                        <span class="step-number">1</span>
+                        <span class="step-text">Client sends message via WebSocket → Gateway receives via STOMP</span>
+                    </div>
+                    <div class="flow-step">
+                        <span class="step-number">2</span>
+                        <span class="step-text">Gateway publishes message to Kafka → Backend services consume from Kafka</span>
+                    </div>
+                    <div class="flow-step">
+                        <span class="step-number">3</span>
+                        <span class="step-text">Backend processes & publishes response to Kafka → Gateway consumes from Kafka</span>
+                    </div>
+                    <div class="flow-step">
+                        <span class="step-number">4</span>
+                        <span class="step-text">Gateway routes message to correct user's WebSocket connection(s)</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="production-features">
+                <div class="features-title">🚀 Production Features</div>
+                <div class="feature-grid">
+                    <div class="feature-item">
+                        <div class="feature-category">High Availability</div>
+                        <div>Load balancing, multiple gateway instances, Redis clustering, Kafka replication</div>
+                    </div>
+                    <div class="feature-item">
+                        <div class="feature-category">Security</div>
+                        <div>JWT authentication, rate limiting, SSL/TLS, API key validation</div>
+                    </div>
+                    <div class="feature-item">
+                        <div class="feature-category">Persistence</div>
+                        <div>Message durability, offline message queue, delivery receipts</div>
+                    </div>
+                    <div class="feature-item">
+                        <div class="feature-category">Monitoring</div>
+                        <div>Metrics, health checks, distributed tracing, alerting</div>
+                    </div>
+                    <div class="feature-item">
+                        <div class="feature-category">Scalability</div>
+                        <div>Horizontal scaling, auto-scaling, connection clustering</div>
+                    </div>
+                    <div class="feature-item">
+                        <div class="feature-category">Reliability</div>
+                        <div>Circuit breakers, retry mechanisms, dead letter queues</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    function switchTab(tabName) {
+        // Hide all tab contents
+        document.querySelectorAll('.tab-content').forEach(content => {
+            content.classList.remove('active');
+        });
+
+        // Remove active class from all tabs
+        document.querySelectorAll('.tab').forEach(tab => {
+            tab.classList.remove('active');
+        });
+
+        // Show selected tab content
+        document.getElementById(tabName).classList.add('active');
+
+        // Add active class to clicked tab
+        event.target.classList.add('active');
+    }
+</script>
+</body>
+</html>
